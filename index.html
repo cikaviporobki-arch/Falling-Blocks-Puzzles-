@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Falling Blocks">
+<title>Falling Blocks Puzzles</title>
+
+<link rel="manifest" href="data:application/json,{%22name%22:%22Falling%20Blocks%20Puzzles%22,%22short_name%22:%22Falling%20Blocks%22,%22start_url%22:%22.%22,%22display%22:%22standalone%22,%22background_color%22:%22%23ffffff%22,%22theme_color%22:%22%23007755%22}">
+
+<style>
+  * { 
+    margin:0; padding:0; box-sizing:border-box; 
+    -webkit-tap-highlight-color:transparent; 
+    -webkit-user-select:none; user-select:none; 
+  }
+  html, body { width:100%; height:100%; background:#fff; font-family:'Courier New', monospace; overflow:hidden; touch-action:none; }
+  
+  #app { 
+    position:fixed; 
+    inset:0; 
+    display:flex; 
+    flex-direction:column; 
+    align-items:center; 
+    background:#fff;
+  }
+  
+  canvas#game { 
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display:block; 
+    background:#f5f5f5; 
+    will-change: transform;
+    z-index: 1;
+  }
+
+  #topbar { 
+    display:none; 
+    justify-content:space-between; 
+    align-items: center;
+    width:100%; 
+    max-width:600px; 
+    height: var(--block-h, 40px); 
+    padding: 0 10px; 
+    z-index:50; 
+    position: absolute;
+    top: 0; 
+    background: rgba(255, 255, 255, 0.85);
+    backdrop-filter: blur(4px);
+    border-bottom: 1px solid rgba(0,0,0,0.1);
+  }
+  .stat { display:flex; flex-direction: column; align-items:center; justify-content: center; }
+  .stat-label { font-size:8px; color:rgba(0,0,0,0.6); text-transform:uppercase; font-weight: bold; line-height: 1; }
+  .stat-val { font-size:13px; font-weight:bold; color:#007755; line-height: 1.2; }
+
+  .topbar-btn {
+    width: calc(var(--block-h, 40px) - 10px);
+    height: calc(var(--block-h, 40px) - 10px);
+    border: 1px solid #ddd;
+    background: rgba(255, 255, 255, 0.9);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    border-radius: 6px;
+  }
+  .topbar-btn svg {
+    width: 50%;
+    height: 50%;
+  }
+
+  #touch-layer {
+    display: none;
+    position: absolute;
+    inset: 0;
+    z-index: 40;
+    background: transparent;
+  }
+  
+  #touch-layer::after {
+    content: '';
+    position: absolute;
+    top: calc(var(--block-h, 40px) + 10%);
+    bottom: 12%;
+    left: 50%;
+    width: 1px;
+    background: rgba(255, 255, 255, 0.45);
+    box-shadow: 0 0 2px rgba(0,0,0,0.1);
+    pointer-events: none;
+  }
+
+  .ctrl-zone-btn {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.25);
+    backdrop-filter: blur(1px);
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    box-shadow: inset 0 0 10px rgba(255,255,255,0.2);
+    pointer-events: none;
+    z-index: 45;
+  }
+  
+  #visual-btn-rotate {
+    top: var(--block-h, 40px);
+    height: 10%;
+    border-top: none;
+  }
+  
+  #visual-btn-drop {
+    bottom: 0;
+    height: 12%;
+    border-bottom: none;
+  }
+
+  .ctrl-icon {
+    width: 24px;
+    height: 24px;
+    fill: rgba(0, 0, 0, 0.25);
+  }
+
+  #next-box {
+    display:none;
+    flex-direction:column;
+    align-items:center;
+    border:1px solid #ddd;
+    background: rgba(245, 245, 245, 0.8);
+    backdrop-filter: blur(2px);
+    padding:5px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+    position: absolute;
+    top: calc(var(--block-h, 40px) + 10% + 15px);
+    right: 15px;
+    z-index: 15;
+    pointer-events: none;
+  }
+  .next-title { font-size:8px; font-weight:bold; color:rgba(0,0,0,0.5); text-transform:uppercase; margin-bottom:3px; text-align:center; }
+  canvas#next-canvas { display:block; background:transparent; }
+
+  #overlay, #settings-overlay { 
+    position:absolute; inset:0; z-index:100; display:flex; flex-direction:column; 
+    align-items:center; justify-content:center; background:rgba(255,255,255,0.95); gap:12px; padding:10px; text-align:center;
+  }
+  #settings-overlay { display:none; z-index:110; }
+  #overlay h1, #settings-overlay h1 { font-size:32px; color:#007755; letter-spacing:2px; margin-bottom:5px; text-align:center; width:100%; max-width: 320px; line-height: 1.2; }
+  .overlay-sub { font-size:11px; color:rgba(0,0,0,0.5); text-transform:uppercase; margin-bottom:5px; }
+  #new-record-tag { color:#ffd700; font-size:12px; font-weight:bold; letter-spacing:2px; }
+  
+  .level-grid { display:grid; grid-template-columns:repeat(5,1fr); margin:5px 0; max-width: 210px; gap: 6px; z-index: 105; }
+  .lvl-btn { width:36px; height:36px; background:transparent; border:1px solid #007755; color:#007755; font-size:16px; cursor:pointer; z-index: 106; }
+  .lvl-btn.selected { background:#007755; color:#fff; font-weight:bold; }
+  
+  .menu-btn { width:180px; padding:11px 0; background:transparent; border:1px solid #007755; color:#007755; font-size:18px; font-weight:bold; text-transform:uppercase; cursor:pointer; z-index: 105; }
+  .menu-btn.danger { border-color: #ff3a3a; color: #ff3a3a; font-size: 14px; padding: 8px 0; }
+
+  .settings-options { width: 250px; margin: 15px 0; display: flex; flex-direction: column; gap: 15px; }
+  .setting-row { display: flex; justify-content: space-between; align-items: center; width: 100%; }
+  .setting-label { font-size: 13px; font-weight: bold; color: #222; text-transform: uppercase; text-align: left; }
+  
+  body.rtl-mode .setting-label { text-align: right; }
+  body.rtl-mode #next-box { right: auto; left: 15px; }
+  
+  .switch { position: relative; display: inline-block; width: 46px; height: 24px; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider { position: absolute; cursor: pointer; inset: 0; background-color: #ccc; border-radius: 24px; transition: .2s; }
+  .slider:before { position: absolute; content: ""; height: 18px; width: 18px; left: 3px; bottom: 3px; background-color: white; border-radius: 50%; transition: .2s; }
+  input:checked + .slider { background-color: #007755; }
+  input:checked + .slider:before { transform: translateX(22px); }
+
+  #confirm-modal { position: absolute; inset: 0; z-index: 300; background: rgba(0, 0, 0, 0.4); display: none; align-items: center; justify-content: center; padding: 20px; }
+  .modal-box { background: #fff; border: 2px solid #007755; padding: 20px; width: 100%; max-width: 280px; text-align: center; }
+  .modal-text { font-size: 14px; font-weight: bold; color: #222; margin-bottom: 20px; text-transform: uppercase; }
+  .modal-buttons { display: flex; justify-content: space-between; gap: 10px; }
+  .modal-btn { flex: 1; padding: 10px 0; font-size: 14px; font-weight: bold; text-transform: uppercase; background: transparent; border: 1px solid #007755; color: #007755; cursor: pointer; }
+  .modal-btn.confirm-yes { border-color: #ff3a3a; color: #ff3a3a; }
+</style>
+</head>
+<body>
+
+<div id="app">
+  <canvas id="game"></canvas>
+
+  <div id="topbar">
+    <button id="btn-restart" class="topbar-btn">
+      <svg viewBox="0 0 24 24">
+        <path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z" fill="#444"/>
+      </svg>
+    </button>
+    
+    <div class="stat"><div class="stat-label" id="lbl-score">Score</div><div class="stat-val" id="score">0</div></div>
+    <div class="stat"><div class="stat-label" id="lbl-best">Best</div><div class="stat-val" id="best">0</div></div>
+    <div class="stat"><div class="stat-label" id="lbl-lines">Lines</div><div class="stat-val" id="lines">0</div></div>
+    <div class="stat"><div class="stat-label" id="lbl-level">Lvl</div><div class="stat-val" id="level">0</div></div>
+
+    <button id="btn-pause" class="topbar-btn">
+      <svg id="pause-icon" viewBox="0 0 24 24">
+        <rect x="6" y="4" width="3" height="16" fill="#444"/><rect x="15" y="4" width="3" height="16" fill="#444"/>
+      </svg>
+    </button>
+  </div>
+
+  <div id="touch-layer">
+    <div id="visual-btn-rotate" class="ctrl-zone-btn">
+      <svg class="ctrl-icon" viewBox="0 0 24 24">
+        <path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"/>
+      </svg>
+    </div>
+    
+    <div id="visual-btn-drop" class="ctrl-zone-btn">
+      <svg class="ctrl-icon" viewBox="0 0 24 24">
+        <path d="M20 12l-1.41-1.41L13 16.17V4h-2v12.17l-5.58-5.59L4 12l8 8 8-8z"/>
+      </svg>
+    </div>
+  </div>
+
+  <div id="next-box">
+    <div class="next-title" id="lbl-next">Next</div>
+    <canvas id="next-canvas"></canvas>
+  </div>
+  
+  <div id="overlay">
+    <h1 id="menu-title">Falling Blocks Puzzles</h1>
+    <div id="new-record-tag" style="display:none;">🏆 NEW HIGH SCORE!</div>
+    <div id="menu-subtitle" class="overlay-sub">Classic Edition</div>
+    
+    <div class="level-grid">
+      <button class="lvl-btn selected" data-lvl="0">0</button>
+      <button class="lvl-btn" data-lvl="1">1</button>
+      <button class="lvl-btn" data-lvl="2">2</button>
+      <button class="lvl-btn" data-lvl="3">3</button>
+      <button class="lvl-btn" data-lvl="4">4</button>
+      <button class="lvl-btn" data-lvl="5">5</button>
+      <button class="lvl-btn" data-lvl="6">6</button>
+      <button class="lvl-btn" data-lvl="7">7</button>
+      <button class="lvl-btn" data-lvl="8">8</button>
+      <button class="lvl-btn" data-lvl="9">9</button>
+    </div>
+    
+    <button class="menu-btn" id="btn-start">Start</button>
+    <button class="menu-btn" id="btn-settings">Settings</button>
+    <button class="menu-btn" id="btn-exit">Exit</button>
+  </div>
+
+  <div id="settings-overlay">
+    <h1 id="settings-title">SETTINGS</h1>
+    <div id="settings-subtitle" class="overlay-sub">Game Configuration</div>
+    
+    <div class="settings-options">
+      <div class="setting-row">
+        <span class="setting-label" id="lbl-setting-sound">Sounds</span>
+        <label class="switch">
+          <input type="checkbox" id="sound-toggle">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="setting-row">
+        <span class="setting-label" id="lbl-setting-ghost">Ghost Piece Hint</span>
+        <label class="switch">
+          <input type="checkbox" id="ghost-toggle">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="setting-row">
+        <span class="setting-label" id="lbl-setting-next">Next Piece Display</span>
+        <label class="switch">
+          <input type="checkbox" id="next-toggle">
+          <span class="slider"></span>
+        </label>
+      </div>
+    </div>
+
+    <button class="menu-btn danger" id="btn-reset-score" style="margin-top:5px;">Reset High Score</button>
+    <button class="menu-btn" id="btn-settings-back" style="margin-top:5px;">Back</button>
+  </div>
+
+  <div id="confirm-modal">
+    <div class="modal-box">
+      <div class="modal-text" id="modal-text-content">Are you sure?</div>
+      <div class="modal-buttons">
+        <button class="modal-btn confirm-yes" id="modal-yes">Yes</button>
+        <button class="modal-btn" id="modal-no">No</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ЛОКАЛИЗАЦИОННЫЙ ПАКЕТ ДЛЯ 11 ОСНОВНЫХ ЯЗЫКОВ МИРА
+const i18n = {
+  en: {
+    gameTitle: "Falling Blocks Puzzles",
+    score: "Score", best: "Best", lines: "Lines", level: "Lvl", next: "Next", start: "Start", settings: "Settings", exit: "Exit",
+    settingsTitle: "SETTINGS", settingsSub: "Game Configuration", sound: "Sounds", ghost: "Ghost Piece Hint", nextBlock: "Next Piece Display",
+    resetScore: "Reset High Score", back: "Back", yes: "Yes", no: "No", newRecord: "🏆 NEW HIGH SCORE!", gameOver: "GAME OVER",
+    classicEdition: "Classic Edition", scoreResult: "Score", recordResult: "Best", confirmResetScore: "Are you sure you want to reset your best record?",
+    confirmRestart: "Restart the game? Current progress will be lost."
+  },
+  ru: {
+    gameTitle: "Falling Blocks Puzzles",
+    score: "Счёт", best: "Рекорд", lines: "Линии", level: "Ур", next: "След", start: "Старт", settings: "Опции", exit: "Выход",
+    settingsTitle: "НАСТРОЙКИ", settingsSub: "Конфигурация игры", sound: "Звуки", ghost: "Подсказка (призрачный блок)", nextBlock: "Следующий блок",
+    resetScore: "Сбросить рекорд", back: "Назад", yes: "Да", no: "Нет", newRecord: "🏆 НОВЫЙ РЕКОРД!", gameOver: "ИГРА ОКОНЧЕНА",
+    classicEdition: "Классическая версия", scoreResult: "Очки", recordResult: "Рекорд", confirmResetScore: "Вы уверены, что хотите сбросить лучший рекорд?",
+    confirmRestart: "Начать игру заново? Текущий прогресс будет потерян."
+  },
+  uk: {
+    gameTitle: "Falling Blocks Puzzles",
+    score: "Рахунок", best: "Рекорд", lines: "Лінії", level: "Рів", next: "Наст", start: "Старт", settings: "Опції", exit: "Вихід",
+    settingsTitle: "НАЛАШТУВАННЯ", settingsSub: "Конфігурація гри", sound: "Звуки", ghost: "Підказка (примарний блок)", nextBlock: "Наступний блок",
+    resetScore: "Скинути рекорд", back: "Назад", yes: "Так", no: "Ні", newRecord: "🏆 НОВИЙ РЕКОРД!", gameOver: "ГРУ ЗАКІНЧЕНО",
+    classicEdition: "Класична версія", scoreResult: "Очки", recordResult: "Рекорд", confirmResetScore: "Ви впевнені, що хочете скинути найкращий рекорд?",
+    confirmRestart: "Почати гру заново? Поточний прогрес буде втрачено."
+  },
+  de: {
+    gameTitle: "Falling Blocks Puzzles",
+    score: "Punkte", best: "Rekord", lines: "Linien", level: "Lvl", next: "Nächst", start: "Start", settings: "Optionen", exit: "Beenden",
+    settingsTitle: "EINSTELLUNGEN", settingsSub: "Spielkonfiguration", sound: "Töne", ghost: "Geisterblock-Anzeige", nextBlock: "Nächster Block",
+    resetScore: "Rekord zurücksetzen", back: "Zurück", yes: "Ja", no: "Nein", newRecord: "🏆 NEUER REKORD!", gameOver: "GAME OVER",
+    classicEdition: "Klassische Edition", scoreResult: "Punkte", recordResult: "Rekord", confirmResetScore: "Bist du sicher, dass du den Rekord zurücksetzen willst?",
+    confirmRestart: "Spiel neu starten? Der aktuelle Fortschritt geht verloren."
+  },
+  fr: {
+    gameTitle: "Falling Blocks Puzzles",
+    score: "Score", best: "Record", lines: "Lignes", level: "Niv", next: "Suiv", start: "Démarrer", settings: "Options", exit: "Quitter",
+    settingsTitle: "REGLAGES", settingsSub: "Configuration du jeu", sound: "Sons", ghost: "Aide bloc fantôme", nextBlock: "Prochain bloc",
+    resetScore: "Réinitialiser record", back: "Retour", yes: "Oui", no: "Non", newRecord: "🏆 NOUVEAU RECORD !", gameOver: "FIN DE PARTIE",
+    classicEdition: "Édition Classique", scoreResult: "Score", recordResult: "Record", confirmResetScore: "Confirmer la réinitialisation du record ?",
+    confirmRestart: "Recommencer le jeu ? Le progrès actuel sera perdu."
+  },
+  es: {
+    gameTitle: "Falling Blocks Puzzles",
+    score: "Puntos", best: "Record", lines: "Líneas", level: "Nivel", next: "Siguiente", start: "Iniciar", settings: "Ajustes", exit: "Salir",
+    settingsTitle: "OPCIONES", settingsSub: "Configuración del juego", sound: "Sonidos", ghost: "Guía bloque fantasma", nextBlock: "Siguiente bloque",
+    resetScore: "Reiniciar record", back: "Atrás", yes: "Sí", no: "No", newRecord: "🏆 ¡NUEVO RÉCORD!", gameOver: "FIN DEL JUEGO",
+    classicEdition: "Edición Clásica", scoreResult: "Puntos", recordResult: "Récord", confirmResetScore: "¿Seguro que quieres borrar el record máximo?",
+    confirmRestart: "¿Reiniciar el juego? Se perderá el progreso actual."
+  },
+  it: {
+    gameTitle: "Falling Blocks Puzzles",
+    score: "Punti", best: "Record", lines: "Linee", level: "Liv", next: "Pross", start: "Inizia", settings: "Opzioni", exit: "Esci",
+    settingsTitle: "IMPOSTAZIONI", settingsSub: "Configurazione gioco", sound: "Suoni", ghost: "Blocco fantasma guida", nextBlock: "Prossimo blocco",
+    resetScore: "Resetta record", back: "Indietro", yes: "Sì", no: "No", newRecord: "🏆 NUOVO RECORD!", gameOver: "GAME OVER",
+    classicEdition: "Edizione Classica", scoreResult: "Punti", recordResult: "Record", confirmResetScore: "Sei sicuro di voler resettare il record?",
+    confirmRestart: "Riavviare il gioco? I progressi correnti andranno persi."
+  },
+  pt: {
+    gameTitle: "Falling Blocks Puzzles",
+    score: "Pontos", best: "Recorde", lines: "Linhas", level: "Nív", next: "Próx", start: "Iniciar", settings: "Opções", exit: "Sair",
+    settingsTitle: "CONFIGURAÇÕES", settingsSub: "Configuração do jogo", sound: "Sons", ghost: "Guia bloco fantasma", nextBlock: "Próximo bloco",
+    resetScore: "Resetar recorde", back: "Voltar", yes: "Sim", no: "Não", newRecord: "🏆 NOVO RECORDE!", gameOver: "FIM DE JOGO",
+    classicEdition: "Edição Clássica", scoreResult: "Pontos", recordResult: "Recorde", confirmResetScore: "Tem certeza de que deseja resetar seu recorde?",
+    confirmRestart: "Reiniciar o jogo? O progresso atual será perdido."
+  },
+  zh: {
+    gameTitle: "Falling Blocks Puzzles",
+    score: "得分", best: "最高", lines: "消行", level: "等级", next: "下一个", start: "开始游戏", settings: "游戏设置", exit: "退出",
+    settingsTitle: "设置", settingsSub: "游戏配置选项", sound: "游戏音效", ghost: "影子方块提示", nextBlock: "显示下一个方块",
+    resetScore: "重置最高纪录", back: "返回", yes: "确定", no: "取消", newRecord: "🏆 创下新纪录！", gameOver: "游戏结束",
+    classicEdition: "经典版", scoreResult: "得分", recordResult: "最高纪录", confirmResetScore: "您确定要重置最高纪录吗？",
+    confirmRestart: "重新开始游戏？当前的进度将会丢失。"
+  },
+  ja: {
+    gameTitle: "Falling Blocks Puzzles",
+    score: "スコア", best: "記録", lines: "ライン", level: "Lv", next: "次へ", start: "スタート", settings: "設定", exit: "終了",
+    settingsTitle: "設定", settingsSub: "ゲーム環境設定", sound: "サウンド", ghost: "ゴーストブロック表示", nextBlock: "ネクスト表示",
+    resetScore: "記録をリセット", back: "戻る", yes: "はい", no: "いいえ", newRecord: "🏆 新記録達成！", gameOver: "ゲームオーバー",
+    classicEdition: "クラシック版", scoreResult: "スコア", recordResult: "記録", confirmResetScore: "ベスト記録をリセットしてもよろしいですか？",
+    confirmRestart: "ゲームをやり直しますか？現在の進捗は失われます。"
+  },
+  ar: {
+    Arabic: true, gameTitle: "Falling Blocks Puzzles", score: "النقاط", best: "أعلى رقم", lines: "الأسطر", level: "المستوى", next: "التالي", start: "ابدأ", settings: "الإعدادات", exit: "خروج",
+    settingsTitle: "الإعدادات", settingsSub: "تهيئة اللعبة", sound: "الأصوات", ghost: "مؤشر الكتلة الشبحية", nextBlock: "عرض الكتلة التالية",
+    resetScore: "إعادة تعيين الرقم القياسي", back: "عودة", yes: "نعم", no: "لا", newRecord: "🏆 رقم قياسي جديد!", gameOver: "انتهت اللعبة",
+    ArabEdition: "النسخة الكلاسيكية", scoreResult: "النقاط", recordResult: "أعلى رقم", confirmResetScore: "هل أنت متأكد من إعادة تعيين أعلى رقم قياسي؟",
+    confirmRestart: "إعادة بدء اللعبة؟ ستفقد التقدم الحالي."
+  }
+};
+
+// Считывание текущего языка телефона
+let currentLang = 'en';
+const sysLang = (navigator.language || navigator.userLanguage || 'en').toLowerCase().substring(0, 2);
+if (i18n[sysLang]) currentLang = sysLang;
+const t = i18n[currentLang];
+
+// Применение текстов интерфейса и поддержка RTL (письмо справа налево)
+function applyLocalization() {
+  if (t.Arabic) document.body.classList.add('rtl-mode');
+  else document.body.classList.remove('rtl-mode');
+  
+  document.getElementById('menu-title').textContent = t.gameTitle;
+  
+  document.getElementById('lbl-score').textContent = t.score;
+  document.getElementById('lbl-best').textContent = t.best;
+  document.getElementById('lbl-lines').textContent = t.lines;
+  document.getElementById('lbl-level').textContent = t.level;
+  document.getElementById('lbl-next').textContent = t.next;
+  
+  document.getElementById('btn-start').textContent = t.start;
+  document.getElementById('btn-settings').textContent = t.settings;
+  document.getElementById('btn-exit').textContent = t.exit;
+  
+  document.getElementById('settings-title').textContent = t.settingsTitle;
+  document.getElementById('settings-subtitle').textContent = t.settingsSub;
+  document.getElementById('lbl-setting-sound').textContent = t.sound;
+  document.getElementById('lbl-setting-ghost').textContent = t.ghost;
+  document.getElementById('lbl-setting-next').textContent = t.nextBlock;
+  document.getElementById('btn-reset-score').textContent = t.resetScore;
+  document.getElementById('btn-settings-back').textContent = t.back;
+  
+  document.getElementById('modal-yes').textContent = t.yes;
+  document.getElementById('modal-no').textContent = t.no;
+  document.getElementById('new-record-tag').textContent = t.newRecord;
+  document.getElementById('menu-subtitle').textContent = t.Arabic ? t.ArabEdition : t.classicEdition;
+}
+applyLocalization();
+
+// SERVICE WORKER ДЛЯ АВТОНОМНОЙ РАБОТЫ В ОФЛАЙНЕ (БЕЗ СВЯЗИ)
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    const currentFile = window.location.pathname.split('/').pop() || 'index.html';
+    const swCode = `
+      const CACHE_NAME = 'tetris-offline-v30';
+      const ASSETS = ['./', './' + '${currentFile}'];
+      self.addEventListener('install', e => {
+        e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+      });
+      self.addEventListener('activate', e => {
+        e.waitUntil(caches.keys().then(keys => Promise.all(keys.map(k => { if(k !== CACHE_NAME) return caches.delete(k); }))).then(() => self.clients.claim()));
+      });
+      self.addEventListener('fetch', e => {
+        e.respondWith(caches.match(e.request).then(res => res || fetch(e.request).catch(() => null)));
+      });
+    `;
+    const blob = new Blob([swCode], { type: 'application/javascript' });
+    const swUrl = URL.createObjectURL(blob);
+    navigator.serviceWorker.register(swUrl, { scope: './' }).catch(() => {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    });
+  });
+}
+
+function preventBack() { for (let i = 0; i < 20; i++) history.pushState(null, null, location.href); }
+preventBack(); window.addEventListener('popstate', preventBack);
+
+const COLS = 10, ROWS = 20;
+let BLOCK_W = 20, BLOCK_H = 20;
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const nextCanvas = document.getElementById('next-canvas');
+const nctx = nextCanvas.getContext('2d');
+
+const PLAY_ICON = `<polygon points="7,4 18,12 7,20" fill="#444"/>`;
+const PAUSE_ICON = `<rect x="6" y="4" width="3" height="16" fill="#444"/><rect x="15" y="4" width="3" height="16" fill="#444"/>`;
+
+const elScore = document.getElementById('score');
+const elLines = document.getElementById('lines');
+const elLevel = document.getElementById('level');
+const elBest = document.getElementById('best');
+const elNextBox = document.getElementById('next-box');
+const elModal = document.getElementById('confirm-modal');
+const elModalText = document.getElementById('modal-text-content');
+
+const elPauseBtn = document.getElementById('btn-pause');
+const elRestartBtn = document.getElementById('btn-restart');
+const elPauseIcon = document.getElementById('pause-icon');
+const elTouchLayer = document.getElementById('touch-layer');
+
+let soundEnabled = localStorage.getItem('tetris_sound') !== 'false';
+let ghostEnabled = localStorage.getItem('tetris_ghost') !== 'false';
+let nextBoxEnabled = localStorage.getItem('tetris_next_box') !== 'false';
+
+document.getElementById('sound-toggle').checked = soundEnabled;
+document.getElementById('ghost-toggle').checked = ghostEnabled;
+document.getElementById('next-toggle').checked = nextBoxEnabled;
+
+// АВТОНОМНЫЙ ЗВУКОВОЙ СИНТЕЗАТОР (WEB AUDIO API — РАБОТАЕТ БЕЗ ИНТЕРНЕТА)
+const SFX = (() => {
+  let actx = null;
+  function ac() {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    return actx;
+  }
+  function tone(freq, type, dur, vol, freq0) {
+    if (!soundEnabled) return; 
+    try {
+      const a = ac(), o = a.createOscillator(), g = a.createGain();
+      o.connect(g); g.connect(a.destination); o.type = type;
+      const t = a.currentTime; o.frequency.setValueAtTime(freq0 || freq, t);
+      if (freq0) o.frequency.exponentialRampToValueAtTime(freq, t + dur * 0.3);
+      g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      o.start(t); o.stop(t + dur);
+    } catch(e){}
+  }
+  function chord(freqs, type, dur, vol, delay) {
+    if (!soundEnabled) return; 
+    freqs.forEach((f, i) => {
+      try {
+        const a = ac(), o = a.createOscillator(), g = a.createGain();
+        o.connect(g); g.connect(a.destination); o.type = type; o.frequency.value = f;
+        const t = a.currentTime + i * (delay || 0.07);
+        g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        o.start(t); o.stop(t + dur + 0.05);
+      } catch(e){}
+    });
+  }
+  function noise(dur, vol) {
+    if (!soundEnabled) return; 
+    try {
+      const a = ac(), buf = a.createBuffer(1, a.sampleRate * dur, a.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      const src = a.createBufferSource(), g = a.createGain(), f = a.createBiquadFilter();
+      f.type = 'bandpass'; f.frequency.value = 180; src.buffer = buf;
+      src.connect(f); f.connect(g); g.connect(a.destination);
+      const t = a.currentTime; g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur); src.start(t);
+    } catch(e){}
+  }
+  return {
+    move()    { tone(200, 'square', 0.05, 0.15); },
+    rotate()  { tone(440, 'square', 0.07, 0.20, 300); },
+    land()    { tone(150, 'square', 0.10, 0.25, 220); },
+    drop()    { tone(110, 'sawtooth', 0.12, 0.35, 260); },
+    line1()   { chord([523,659,784],          'square', 0.15, 0.30); },
+    line2()   { chord([523,659,784,880],       'square', 0.15, 0.32); },
+    line3()   { chord([523,659,784,880,1047],  'square', 0.18, 0.35); },
+    tetris()  { chord([523,659,784,1047,1319], 'square', 0.25, 0.40, 0.08); },
+    levelUp() { chord([523,659,784,1047,1319], 'square', 0.12, 0.25, 0.06); },
+    gameOver(){ chord([392,349,330,294,262], 'sawtooth', 0.22, 0.35, 0.13); setTimeout(()=>noise(0.5,0.20),750); }
+  };
+})();
+
+function updateNextBoxVisibility() {
+  elNextBox.style.display = (gameRunning && nextBoxEnabled) ? 'flex' : 'none';
+}
+
+function updateLayoutElements() {
+  if (!gameRunning || paused) { elTouchLayer.style.display = 'none'; return; }
+  elTouchLayer.style.display = 'block';
+}
+
+function resizeGame() {
+  canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+  BLOCK_W = canvas.width / COLS; BLOCK_H = canvas.height / ROWS;
+  document.documentElement.style.setProperty('--block-h', `${BLOCK_H}px`);
+  
+  const nextSize = Math.min(BLOCK_W, BLOCK_H) * 3.5;
+  elNextBox.style.width = (nextSize + 12) + 'px';
+  nextCanvas.width = nextSize; nextCanvas.height = nextSize;
+  
+  drawNextPiece(); draw();
+  setTimeout(updateLayoutElements, 50);
+}
+
+const COLORS = {I:'#00f5ff', O:'#ffe600', T:'#c800ff', S:'#00ff5e', Z:'#ff3a3a', J:'#3a6fff', L:'#ff9500'};
+const PIECES = {I:[[1,1,1,1]], O:[[1,1],[1,1]], T:[[0,1,0],[1,1,1]], S:[[0,1,1],[1,1,0]], Z:[[1,1,0],[0,1,1]], J:[[1,0,0],[1,1,1]], L:[[0,0,1],[1,1,1]]};
+const PIECE_NAMES = Object.keys(PIECES);
+
+let board, score, lines, level, startLevel, currentPiece, nextPiece, gameRunning = false, paused = false, lastDrop, token;
+let bestScore = parseInt(localStorage.getItem('tetris_best') || '0');
+elBest.textContent = bestScore;
+let modalPurpose = ''; 
+
+function createPiece(name) {
+  const shape = PIECES[name].map(r => [...r]);
+  return { shape, color: COLORS[name], x: Math.floor((COLS - shape[0].length) / 2), y: 0 };
+}
+function randomPieceName() { return PIECE_NAMES[Math.floor(Math.random() * 7)]; }
+function rotate(shape) { return shape[0].map((_, index) => shape.map(row => row[index]).reverse()); }
+
+function isValid(shape, x, y) {
+  for (let r = 0; r < shape.length; r++) {
+    const row = shape[r];
+    for (let c = 0; c < row.length; c++) {
+      if (row[c]) {
+        let nx = x + c, ny = y + r;
+        if (nx < 0 || nx >= COLS || ny >= ROWS) return false;
+        if (ny >= 0 && board[ny][nx]) return false;
+      }
+    }
+  }
+  return true;
+}
+
+function getGhostY() {
+  let gy = currentPiece.y;
+  while (isValid(currentPiece.shape, currentPiece.x, gy + 1)) gy++;
+  return gy;
+}
+
+function moveLeft() { if (!paused && gameRunning && isValid(currentPiece.shape, currentPiece.x - 1, currentPiece.y)) { currentPiece.x--; SFX.move(); draw(); } }
+function moveRight() { if (!paused && gameRunning && isValid(currentPiece.shape, currentPiece.x + 1, currentPiece.y)) { currentPiece.x++; SFX.move(); draw(); } }
+function moveRotate() {
+  if (paused || !gameRunning || !currentPiece) return;
+  let r = rotate(currentPiece.shape);
+  if (isValid(r, currentPiece.x, currentPiece.y)) { currentPiece.shape = r; SFX.rotate(); }
+  else if (isValid(r, currentPiece.x - 1, currentPiece.y)) { currentPiece.shape = r; currentPiece.x--; SFX.rotate(); }
+  else if (isValid(r, currentPiece.x + 1, currentPiece.y)) { currentPiece.shape = r; currentPiece.x++; SFX.rotate(); }
+  draw();
+}
+function moveDown() {
+  if (paused || !gameRunning) return;
+  if (isValid(currentPiece.shape, currentPiece.x, currentPiece.y + 1)) { currentPiece.y++; } else { lockPiece(); }
+  draw();
+}
+function hardDrop() {
+  if (paused || !gameRunning) return;
+  let d = 0;
+  while (isValid(currentPiece.shape, currentPiece.x, currentPiece.y + 1)) { currentPiece.y++; d++; }
+  score += d * 2; SFX.drop(); lockPiece(); draw();
+}
+
+function lockPiece() {
+  for (let r = 0; r < currentPiece.shape.length; r++) {
+    const row = currentPiece.shape[r];
+    for (let c = 0; c < row.length; c++) {
+      if (row[c]) {
+        if (currentPiece.y + r < 0) { endGame(); return; }
+        board[currentPiece.y + r][currentPiece.x + c] = currentPiece.color;
+      }
+    }
+  }
+  checkLines();
+  currentPiece = createPiece(nextPiece); nextPiece = randomPieceName(); drawNextPiece();
+  if (!isValid(currentPiece.shape, currentPiece.x, currentPiece.y)) endGame();
+}
+
+function checkLines() {
+  let cleared = 0;
+  for (let r = ROWS - 1; r >= 0; r--) {
+    if (board[r].every(cell => cell !== null)) { board.splice(r, 1); board.unshift(Array(COLS).fill(null)); cleared++; r++; }
+  }
+  if (cleared > 0) {
+    lines += cleared; score += [0, 40, 100, 300, 1200][cleared] * (level + 1);
+    let prevLvl = level; level = startLevel + Math.floor(lines / 10);
+    if (cleared === 4) SFX.tetris(); else if (cleared === 3) SFX.line3(); else if (cleared === 2) SFX.line2(); else SFX.line1();
+    if (level > prevLvl) setTimeout(() => SFX.levelUp(), 400);
+    elScore.textContent = score; elLines.textContent = lines; elLevel.textContent = level;
+  } else { SFX.land(); }
+}
+
+function drawBlock(context, x, y, color, alpha = 1, isNextBox = false) {
+  const sw = isNextBox ? (nextCanvas.width/4) : BLOCK_W;
+  const sh = isNextBox ? (nextCanvas.height/4) : BLOCK_H;
+  context.globalAlpha = alpha; context.fillStyle = color;
+  context.fillRect(x * sw + 1, y * sh + 1, sw - 2, sh - 2);
+  context.fillStyle = 'rgba(255, 255, 255, 0.15)'; context.fillRect(x * sw + 1, y * sh + 1, sw - 2, 3); context.fillRect(x * sw + 1, y * sh + 1, 3, sh - 2);
+  context.fillStyle = 'rgba(0, 0, 0, 0.2)'; context.fillRect(x * sw + 1, y * sh + sh - 4, sw - 2, 3); context.fillRect(x * sw + sw - 4, y * sh + 1, 3, sh - 2);
+}
+
+// Рендеринг следующей фигуры
+function drawNextPiece() {
+  nctx.clearRect(0, 0, nextCanvas.width, nextCanvas.height);
+  if (gameRunning && nextPiece && nextBoxEnabled) {
+    const shape = PIECES[nextPiece]; const color = COLORS[nextPiece];
+    const offsetX = (4 - shape[0].length) * 0.5; const offsetY = (4 - shape.length) * 0.5;
+    for (let r = 0; r < shape.length; r++) {
+      const row = shape[r];
+      for (let c = 0; c < row.length; c++) { if (row[c]) drawBlock(nctx, c + offsetX, r + offsetY, color, 1, true); }
+    }
+  }
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.03)'; ctx.lineWidth = 1;
+  for (let r = 0; r <= ROWS; r++) { ctx.beginPath(); ctx.moveTo(0, r * BLOCK_H); ctx.lineTo(canvas.width, r * BLOCK_H); ctx.stroke(); }
+  for (let c = 0; c <= COLS; c++) { ctx.beginPath(); ctx.moveTo(c * BLOCK_W, 0); ctx.lineTo(c * BLOCK_W, canvas.height); ctx.stroke(); }
+  
+  for (let r = 0; r < ROWS; r++) {
+    const row = board[r];
+    for (let c = 0; c < COLS; c++) { if (row[c]) drawBlock(ctx, c, r, row[c]); }
+  }
+  if (currentPiece) {
+    if (ghostEnabled) {
+      let gy = getGhostY();
+      for (let r = 0; r < currentPiece.shape.length; r++) {
+        const row = currentPiece.shape[r];
+        for (let c = 0; c < row.length; c++) { if (row[c]) drawBlock(ctx, currentPiece.x + c, gy + r, currentPiece.color, 0.08); }
+      }
+    }
+    for (let r = 0; r < currentPiece.shape.length; r++) {
+      const row = currentPiece.shape[r];
+      for (let c = 0; c < row.length; c++) { if (row[c]) drawBlock(ctx, currentPiece.x + c, currentPiece.y + r, currentPiece.color, 1); }
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+function loop(ts) {
+  if (!gameRunning) return;
+  if (!paused) {
+    let speed = Math.max(40, 800 - level * 75);
+    if (!lastDrop) lastDrop = ts;
+    if (ts - lastDrop > speed) { moveDown(); lastDrop = ts; }
+  }
+  token = requestAnimationFrame(loop);
+}
+
+function initGameSession() {
+  board = Array.from({length:ROWS}, () => Array(COLS).fill(null));
+  score = 0; lines = 0; level = startLevel;
+  currentPiece = createPiece(randomPieceName()); nextPiece = randomPieceName();
+  gameRunning = true; paused = false; lastDrop = 0;
+  
+  document.getElementById('overlay').style.display = 'none';
+  document.getElementById('topbar').style.display = 'flex';
+  elPauseIcon.innerHTML = PAUSE_ICON;
+  
+  updateNextBoxVisibility(); resizeGame(); 
+  elScore.textContent = '0'; elLines.textContent = '0'; elLevel.textContent = level;
+  cancelAnimationFrame(token); token = requestAnimationFrame(loop);
+}
+
+startLevel = 0;
+document.querySelectorAll('.lvl-btn').forEach(btn => {
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    document.querySelectorAll('.lvl-btn').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected'); startLevel = parseInt(btn.dataset.lvl);
+  });
+});
+
+document.getElementById('btn-settings').addEventListener('click', (e) => {
+  e.stopPropagation();
+  document.getElementById('sound-toggle').checked = soundEnabled;
+  document.getElementById('ghost-toggle').checked = ghostEnabled;
+  document.getElementById('next-toggle').checked = nextBoxEnabled;
+  document.getElementById('settings-overlay').style.display = 'flex';
+  updateLayoutElements(); 
+});
+document.getElementById('btn-settings-back').addEventListener('click', (e) => {
+  e.stopPropagation(); document.getElementById('settings-overlay').style.display = 'none'; updateLayoutElements(); 
+});
+
+// СОХРАНЕНИЕ ИЗМЕНЕНИЙ НАСТРОЕК В LOCALSTORAGE
+document.getElementById('sound-toggle').addEventListener('change', (e) => { soundEnabled = e.target.checked; localStorage.setItem('tetris_sound', soundEnabled); });
+document.getElementById('ghost-toggle').addEventListener('change', (e) => { ghostEnabled = e.target.checked; localStorage.setItem('tetris_ghost', ghostEnabled); draw(); });
+document.getElementById('next-toggle').addEventListener('change', (e) => { nextBoxEnabled = e.target.checked; localStorage.setItem('tetris_next_box', nextBoxEnabled); updateNextBoxVisibility(); resizeGame(); });
+
+document.getElementById('btn-reset-score').addEventListener('click', (e) => {
+  e.stopPropagation(); modalPurpose = 'resetScore'; elModalText.textContent = t.confirmResetScore;
+  elTouchLayer.style.display = 'none'; elModal.style.display = 'flex';
+});
+
+elRestartBtn.addEventListener('click', (e) => {
+  e.stopPropagation(); if (!gameRunning) return;
+  if (!paused) { paused = true; elPauseIcon.innerHTML = PLAY_ICON; draw(); updateLayoutElements(); }
+  modalPurpose = 'restartGame'; elModalText.textContent = t.confirmRestart;
+  elTouchLayer.style.display = 'none'; elModal.style.display = 'flex';
+});
+
+document.getElementById('modal-yes').addEventListener('click', (e) => {
+  e.stopPropagation(); elModal.style.display = 'none';
+  if (modalPurpose === 'resetScore') {
+    bestScore = 0; localStorage.setItem('tetris_best', '0'); elBest.textContent = '0';
+    document.getElementById('menu-subtitle').textContent = t.Arabic ? t.ArabEdition : t.classicEdition;
+  } else if (modalPurpose === 'restartGame') { initGameSession(); }
+});
+
+document.getElementById('modal-no').addEventListener('click', (e) => { e.stopPropagation(); elModal.style.display = 'none'; updateLayoutElements(); });
+document.getElementById('btn-start').addEventListener('click', (e) => { e.stopPropagation(); initGameSession(); });
+document.getElementById('btn-exit').addEventListener('click', (e) => { e.stopPropagation(); window.close(); });
+
+function endGame() {
+  gameRunning = false; SFX.gameOver();
+  const isNew = score > bestScore;
+  if (isNew) { bestScore = score; localStorage.setItem('tetris_best', bestScore); }
+  elBest.textContent = bestScore;
+  
+  const titleEl = document.getElementById('menu-title'); titleEl.textContent = t.gameOver; titleEl.style.fontSize = "26px";
+  document.getElementById('new-record-tag').style.display = isNew ? 'block' : 'none';
+  document.getElementById('menu-subtitle').innerHTML = `${t.scoreResult}: ${score} | <span style="color:#ff9500">${t.recordResult}: ${bestScore}</span>`;
+  
+  document.getElementById('overlay').style.display = 'flex';
+  elNextBox.style.display = 'none'; document.getElementById('topbar').style.display = 'none';
+  resizeGame(); 
+}
+
+function togglePause() { 
+  if (!gameRunning) return; 
+  paused = !paused; elPauseIcon.innerHTML = paused ? PLAY_ICON : PAUSE_ICON; draw(); updateLayoutElements();
+}
+elPauseBtn.addEventListener('click', (e) => { e.stopPropagation(); togglePause(); });
+
+// ЗОНЫ СЕНСОРНОГО УПРАВЛЕНИЯ
+elTouchLayer.addEventListener('touchstart', e => {
+  e.preventDefault(); if (!gameRunning || paused) return;
+  const touch = e.touches[0]; const screenX = touch.clientX; const screenY = touch.clientY;
+  const screenWidth = window.innerWidth; const screenHeight = window.innerHeight;
+
+  if (screenY >= BLOCK_H && screenY < (BLOCK_H + screenHeight * 0.10)) { moveRotate(); return; }
+  if (screenY > screenHeight * 0.88) { hardDrop(); return; }
+  if (screenX < screenWidth / 2) { moveLeft(); } else { moveRight(); }
+}, { passive: false });
+
+document.addEventListener('keydown', e => {
+  if(!gameRunning || !currentPiece) return;
+  if(e.code === 'Space'){ e.preventDefault(); togglePause(); return; }
+  if(paused) return;
+  switch(e.key){
+    case 'ArrowLeft': e.preventDefault(); moveLeft(); break;
+    case 'ArrowRight': e.preventDefault(); moveRight(); break;
+    case 'ArrowDown': e.preventDefault(); moveDown(); break;
+    case 'ArrowUp': e.preventDefault(); moveRotate(); break;
+    case 'Shift': e.preventDefault(); hardDrop(); break;
+  }
+});
+
+window.addEventListener('resize', () => { resizeGame(); });
+window.addEventListener('load', () => { resizeGame(); });
+</script>
+</body>
+</html>
